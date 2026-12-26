@@ -1,0 +1,48 @@
+name: Plugin index
+
+on:
+  pull_request:
+    paths: [profile/README.md, .github/workflows/plugin-index.yml]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: farfarfun/packages
+          path: packages
+          sparse-checkout: packages.toml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Check published plugin names, icons and links
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import tomllib
+
+          profile = Path('profile/README.md')
+          rows = (profile if profile.exists() else Path('README.md')).read_text().splitlines()
+          sources = tomllib.loads(Path('packages/packages.toml').read_text())['source']
+          plugins = [item for item in sources if 'utools' in item]
+          if not plugins:
+              raise SystemExit('The package catalog has no uTools entries')
+          for item in plugins:
+              repo = item['repo']
+              name = repo.split('/')[-1]
+              app = item['utools']['app']
+              link = f'[{name}](https://github.com/{repo})'
+              product = f'[{app}](https://farfarfun.github.io/packages/{name}/)'
+              icon = f'https://farfarfun.com/brand/png/icon/{name.removeprefix("utools-")}-64.png'
+              matches = [row for row in rows if row.startswith('|') and link in row]
+              if len(matches) != 1 or product not in matches[0] or icon not in matches[0]:
+                  raise SystemExit(f'Check the index entry for {name}: {product} and {icon}')
+          print(f'Checked {len(plugins)} plugin entries')
+          PY
